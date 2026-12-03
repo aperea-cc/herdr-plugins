@@ -1,0 +1,20 @@
+# Look up a GitHub issue or pull request in a split next to the agent.
+id = "gh.view"
+name = "GitHub view"
+version = "1.0.0"
+min_herdr_version = "0.9.5"
+description = "Browse the issues and pull requests of the pane's repository in a split"
+platforms = ["linux"]
+
+[[actions]]
+id = "toggle"
+title = "View issue or PR"
+contexts = ["global"]
+command = ["bash", "toggle.sh"]
+
+[[panes]]
+id = "viewer"
+title = "GitHub"
+placement = "split"
+# Through $HERDR_PLUGIN_ROOT: the pane runs in the source pane's cwd.
+command = ["bash", "-c", "exec bash \"$HERDR_PLUGIN_ROOT/viewer.sh\""]

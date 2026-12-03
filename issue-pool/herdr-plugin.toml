@@ -1,0 +1,21 @@
+# Start an agent session for a GitHub issue in a pooled worktree.
+id = "issue.pool"
+name = "Issue pool"
+version = "1.0.0"
+min_herdr_version = "0.9.5"
+description = "Start an agent session for a GitHub issue in a pooled worktree"
+platforms = ["linux"]
+
+[[actions]]
+id = "pick"
+title = "Start issue"
+contexts = ["global"]
+command = ["bash", "open.sh"]
+
+[[panes]]
+id = "picker"
+title = "Start issue"
+placement = "popup"
+width = "80%"
+height = "70%"
+command = ["bash", "picker.sh"]
