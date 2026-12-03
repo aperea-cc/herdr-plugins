@@ -48,6 +48,8 @@ They assume [Matt Pocock's agent workflow](https://www.aihero.dev): issues label
    description = "view issue or PR"
    ```
 
+   Then apply them to the running server: `herdr server reload-config`.
+
 3. Optional: configure issue.pool in its config folder, `herdr plugin config-dir issue.pool`:
    - `config.env`: copy [`config.example.env`](config.example.env) and edit. It sets `POOL_DIR` (default `~/.herdr/worktrees/<repo>`), `POOL_MAX` (default 4) and `BASE_BRANCH` (default: what `origin/HEAD` points to, else `main`). The settings apply to every repo.
    - `post-switch`: an executable hook, described below.
