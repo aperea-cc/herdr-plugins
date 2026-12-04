@@ -84,7 +84,7 @@ done
 
 Fresh slots and `⌥n` worktrees don't run it; use Herdr's own worktree setup for those.
 
-The same logic runs from a shell inside the repo: `bash issue-pool/start.sh <N | URL | #N | name> [--new] [--implement]`. Set `ISSUE_POOL_DRY_RUN=1` to print the steps without running them.
+The same logic runs from a shell inside the repo: `bash issue-pool/start.sh <N | URL | #N | name> [--new] [--implement] [--yes]`. Starting an issue blocked by open issues asks for confirmation; `--yes` skips it. Set `ISSUE_POOL_DRY_RUN=1` to print the steps without running them.
 
 ## gh.view
 

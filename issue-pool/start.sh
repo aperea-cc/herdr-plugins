@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Start (or resume) a session for an issue in a pool slot.
-# usage: start.sh <issue number | issue URL | #N | free-text name> [--new] [--implement]
+# usage: start.sh <issue number | issue URL | #N | free-text name> [--new] [--implement] [--yes]
+#   --yes  start an issue blocked by open issues without asking
 set -euo pipefail
 source "$(dirname "$0")/lib.sh"
 [[ -n $GH_REPO ]] || { echo "no GitHub repo in ${ISSUE_POOL_CWD:-$PWD}"; exit 2; }
@@ -9,15 +10,17 @@ say() { printf '%s\n' "$*"; }
 run() { if [[ ${ISSUE_POOL_DRY_RUN:-0} != 1 ]]; then say "+ $*"; "$@"; else say "[dry-run] $*"; fi; }
 
 mode=pool arg=""
-implement=0
-for a; do case $a in --new) mode=new ;; --implement) implement=1 ;; *) arg=$a ;; esac; done
-[[ -n $arg ]] || { say "usage: start.sh <issue|url|name> [--new] [--implement]"; exit 2; }
+implement=0 yes=0 blockers=""
+for a; do case $a in --new) mode=new ;; --implement) implement=1 ;; --yes) yes=1 ;; *) arg=$a ;; esac; done
+[[ -n $arg ]] || { say "usage: start.sh <issue|url|name> [--new] [--implement] [--yes]"; exit 2; }
 arg=${arg##*/issues/}
 arg=${arg#\#}
 
 # --- branch + label ------------------------------------------------------
 if [[ $arg =~ ^[0-9]+$ ]]; then
-  title=$(gh issue view "$arg" -R "$GH_REPO" --json title -q .title)
+  info=$(gh issue view "$arg" -R "$GH_REPO" --json title,blockedBy)
+  title=$(jq -r .title <<<"$info")
+  blockers=$(jq -r '[.blockedBy.nodes[] | select(.state == "OPEN") | "  #\(.number) \(.title)"] | join("\n")' <<<"$info")
   existing=$(git -C "$REPO" for-each-ref --format='%(refname:short)' "refs/heads/$arg-*" | head -1)
   branch=${existing:-$arg-$(slugify <<<"$title")}
   label="#$arg $title"
@@ -57,6 +60,17 @@ if [[ -n $hit ]]; then
     launch "$path"
   fi
   exit 0
+fi
+
+# --- blocked by open issues? confirm before starting it -----------------------
+if [[ -n $blockers ]]; then
+  say "$RED$ICON_BLOCKED #$arg is blocked by:$R"; say "$blockers"
+  if [[ ${ISSUE_POOL_DRY_RUN:-0} == 1 ]]; then say "[dry-run] would ask: Work on it anyway? [y/N]"
+  elif (( ! yes )); then
+    [[ -t 0 ]] || { say "not starting it: pass --yes to start a blocked issue"; exit 4; }
+    read -rsn1 -p "Work on it anyway? [y/N] " reply; echo
+    [[ $reply == [yY] ]] || { say "not started"; exit 0; }
+  fi
 fi
 
 base=origin/$BASE_BRANCH
