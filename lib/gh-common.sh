@@ -1,9 +1,10 @@
 # Shared by the gh.view and issue.pool Herdr plugins: colors, Nerd Font icons,
 # and the rendering of an issue or pull request used by previews and full views.
 #
-# Source it, or run it:  bash gh-common.sh preview <repo> <N> [<updatedAt>]
-#   prints the rendering of #N at $FZF_PREVIEW_COLUMNS, cached under the
-#   last-updated time the caller knows (so a stale cache is not reused).
+# Source it, or run it:  bash gh-common.sh preview <repo> <N> [<key>]
+#   prints the rendering of #N at $FZF_PREVIEW_COLUMNS, cached under the key
+#   the caller knows (jq ckey: last-updated time and open blockers), so a stale
+#   cache is not reused.
 
 # less shows Private Use Area glyphs (Nerd Font icons) as <U+XXXX> unless told they print.
 export LESSUTFCHARDEF=E000-F8FF:p,F0000-FFFFD:p,100000-10FFFD:p
@@ -19,7 +20,8 @@ ICON_ISSUE_OPEN=$'' ICON_ISSUE_CLOSED=$''
 ICON_PR_OPEN=$'' ICON_PR_DRAFT=$'' ICON_PR_MERGED=$'' ICON_PR_CLOSED=$''
 ICON_PIN=$'' ICON_AGENT=$'\U000f06a9' ICON_BLOCKED=$'\uf4f4' ICON_ME=$'' ICON_BRANCH=$'' ICON_EYE=$''
 
-# jq helpers over a normalized item {n, t: issue|pr, s: open|closed|merged|draft, u: updatedAt, ...}
+# jq helpers over a normalized item {n, t: issue|pr, s: open|closed|merged|draft, u: updatedAt,
+# blk: open blockedBy issue numbers, ...}
 GH_JQ_LIB='
 def rgb($c): "\u001b[38;2;\($c)m";
 def reset: "\u001b[0m";
@@ -29,6 +31,8 @@ def icon: {
   "pr/open": ["63;185;80", ""], "pr/draft": ["139;148;158", ""],
   "pr/merged": ["163;113;247", ""], "pr/closed": ["248;81;73", ""]
 }["\(.t)/\(.s)"] | rgb(.[0]) + .[1] + reset;
+# cache key of a rendering: closing a blocker leaves the updatedAt of the blocked issue as is
+def ckey: .u + ((.blk // []) | if length > 0 then "+b" + (map(tostring) | join(",")) else "" end);
 def num($w): grey + ("#\(.n)" | " " * ($w - length) + .) + reset;
 def ago: (now - (.u | fromdate)) as $d
   | if $d < 3600 then "\($d / 60 | floor)m" elif $d < 86400 then "\($d / 3600 | floor)h"
@@ -51,6 +55,7 @@ gh_no_repo() { # dir → explain there is nothing to show, wait for a key
 
 # ── GitHub items ───────────────────────────────────────────────────
 GH_FIELDS='number title url state updatedAt body author { login } labels(first: 20) { nodes { name } } comments { totalCount }'
+GH_ISSUE_FIELDS="$GH_FIELDS blockedBy(first: 50) { nodes { number state } }"
 GH_NORMALIZE='{
   n: .number, url, title, body, u: .updatedAt,
   t: (if .__typename == "PullRequest" then "pr" else "issue" end),
@@ -58,12 +63,13 @@ GH_NORMALIZE='{
         (if .state == "MERGED" then "merged" elif .state == "CLOSED" then "closed"
          elif .isDraft then "draft" else "open" end)
       else (.state | ascii_downcase) end),
-  author: (.author.login // "ghost"), labels: [.labels.nodes[].name], c: .comments.totalCount }'
+  author: (.author.login // "ghost"), labels: [.labels.nodes[].name], c: .comments.totalCount,
+  blk: [(.blockedBy.nodes // [])[] | select(.state == "OPEN") | .number] }'
 
 gh_items() { # repo N[,N…] → normalized items, one JSON object per line
   local q="" n
   for n in ${2//,/ }; do
-    q+=" n$n: issueOrPullRequest(number: $n) { __typename ... on Issue { $GH_FIELDS } ... on PullRequest { $GH_FIELDS isDraft } }"
+    q+=" n$n: issueOrPullRequest(number: $n) { __typename ... on Issue { $GH_ISSUE_FIELDS } ... on PullRequest { $GH_FIELDS isDraft } }"
   done
   [[ -n $q ]] || return 0
   gh api graphql -f query="query { repository(owner: \"${1%/*}\", name: \"${1#*/}\") { $q } }" \
@@ -75,6 +81,7 @@ gh_header() { # width < item JSON → header lines
   jq -r --argjson w "$1" "$GH_JQ_LIB"'
     "\(icon) \u001b[1m\(.title)\(reset) \(grey)#\(.n)\(reset)",
     "\u001b[2m\(if .t == "pr" then "Pull request" else "Issue" end) · \(.s) ·  \(.author) ·  \(.c) ·  \(ago) ago\(reset)",
+    (if (.blk | length) > 0 then rgb("248;81;73") + "\uf4f4 Blocked by " + (.blk | map("#\(.)") | join(" · ")) + reset else empty end),
     (if (.labels | length) > 0 then (.labels | map("\u001b[2m \(.)\(reset)") | join("  ")) else empty end),
     "\u001b[2m" + ("─" * $w) + reset'
 }
@@ -100,7 +107,7 @@ gh_render() { # repo N width → the item as shown by every preview and full vie
   return 0
 }
 
-gh_rendered() { # repo N width updatedAt cached|fresh → path of the rendering
+gh_rendered() { # repo N width key cached|fresh → path of the rendering
   local f=$GH_RENDER_CACHE/${1//\//_}-$2-${4:-unknown}-$3
   mkdir -p "$GH_RENDER_CACHE"
   if [[ $5 == fresh || ! -s $f ]]; then

@@ -63,8 +63,9 @@ slots_summary() {
   for ((i = n; i < POOL_MAX; i++)); do printf '  %s%-7s %-6s %s%s\n' "$D" "slot-?" "free" "(not created yet)" "$R"; done
 }
 
-# open issues as TSV: number, updatedAt, display line. ready-for-agent first (unblocked before
-# blocked: blocked means at least one open blockedBy issue), then mine, then the rest.
+# open issues as TSV: number, preview cache key (jq ckey), display line. ready-for-agent
+# first (unblocked before blocked: blocked means at least one open blockedBy issue),
+# then mine, then the rest.
 issues_tsv() {
   local me busy
   me=$(gh api user -q .login 2>/dev/null || echo "")
@@ -74,16 +75,16 @@ issues_tsv() {
     jq -r --arg me "$me" --arg busy "$busy" "$GH_JQ_LIB"'
       ($busy | split("\n") | map(select(length > 0) | split("\t") | {(.[0]): (.[1] | split("/") | last)}) | add // {}) as $b
       | map(. + {
-          n: .number, t: "issue", s: "open",
+          n: .number, t: "issue", s: "open", u: .updatedAt,
+          blk: [.blockedBy.nodes[] | select(.state == "OPEN") | .number],
           agent: ([.labels[].name] | index("ready-for-agent") != null),
-          mine:  ([.assignees[].login] | index($me) != null),
-          blocked: ([.blockedBy.nodes[] | select(.state == "OPEN")] | length > 0)
+          mine:  ([.assignees[].login] | index($me) != null)
         })
-      | sort_by([(if .agent then (if .blocked then 1 else 0 end) else 2 end), (if .mine then 0 else 1 end), -.number])
+      | sort_by([(if .agent then (if (.blk | length) > 0 then 1 else 0 end) else 2 end), (if .mine then 0 else 1 end), -.number])
       | .[]
       | ($b[.n | tostring]) as $slot
-      | [ (.n | tostring), .updatedAt,
-          ( (if .agent and .blocked then rgb("248;81;73") + "\uf4f4" + reset
+      | [ (.n | tostring), ckey,
+          ( (if .agent and (.blk | length) > 0 then rgb("248;81;73") + "\uf4f4" + reset
              elif .agent then rgb("86;182;194") + "󰚩" + reset else " " end)
             + (if .mine then rgb("210;153;34") + "" + reset else " " end)
             + " \(icon) \(num(5))  "

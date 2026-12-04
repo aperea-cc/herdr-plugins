@@ -38,7 +38,7 @@ search() { # query → normalized items, one JSON object per line
     query(\$q: String!, \$endCursor: String) {
       search(query: \$q, type: ISSUE, first: 100, after: \$endCursor) {
         pageInfo { hasNextPage endCursor }
-        nodes { __typename ... on Issue { $GH_FIELDS } ... on PullRequest { $GH_FIELDS isDraft } }
+        nodes { __typename ... on Issue { $GH_ISSUE_FIELDS } ... on PullRequest { $GH_FIELDS isDraft } }
       }
     }" --jq ".data.search.nodes[] | $GH_NORMALIZE"
 }
@@ -72,16 +72,16 @@ list() { # cached|fresh
   ' "$CACHE_FILE"
 }
 
-updated() { jq -r --argjson n "$1" '.[] | select(.n == $n) | .u' "$CACHE_FILE" 2>/dev/null; }
+cache_key() { jq -r --argjson n "$1" "$GH_JQ_LIB"'.[] | select(.n == $n) | ckey' "$CACHE_FILE" 2>/dev/null; }
 
 preview() {
-  cat "$(gh_rendered "$REPO" "$1" "${FZF_PREVIEW_COLUMNS:-80}" "$(updated "$1")" cached)"
+  cat "$(gh_rendered "$REPO" "$1" "${FZF_PREVIEW_COLUMNS:-80}" "$(cache_key "$1")" cached)"
 }
 
 view() {
   local w f; w=$(tput cols 2>/dev/null || echo 80)
   printf '%sloading #%s…%s' "$D" "$1" "$R"
-  f=$(gh_rendered "$REPO" "$1" "$w" "$(updated "$1")" fresh)
+  f=$(gh_rendered "$REPO" "$1" "$w" "$(cache_key "$1")" fresh)
   printf '\r\e[K'
   less -R "$f"
 }
