@@ -64,27 +64,30 @@ slots_summary() {
 }
 
 # open issues as TSV: number, preview cache key (jq ckey), display line. ready-for-agent
-# first (unblocked before blocked: blocked means at least one open blockedBy issue),
-# then mine, then the rest.
+# first: leaves, then parents (with open sub-issues), then blocked (with open blockedBy
+# issues; blocked wins over parent); then mine, then the rest.
 issues_tsv() {
   local me busy
   me=$(gh api user -q .login 2>/dev/null || echo "")
   busy=$(worktrees_tsv | awk -F'\t' '$2 ~ /^[0-9]+-/ {split($2,a,"-"); print a[1] "\t" $1}')
   gh issue list -R "$GH_REPO" --state open --limit 200 \
-    --json number,title,labels,assignees,updatedAt,blockedBy |
+    --json number,title,labels,assignees,updatedAt,blockedBy,subIssues |
     jq -r --arg me "$me" --arg busy "$busy" "$GH_JQ_LIB"'
       ($busy | split("\n") | map(select(length > 0) | split("\t") | {(.[0]): (.[1] | split("/") | last)}) | add // {}) as $b
       | map(. + {
           n: .number, t: "issue", s: "open", u: .updatedAt,
           blk: [.blockedBy.nodes[] | select(.state == "OPEN") | .number],
+          parent: ([.subIssues.nodes[] | select(.state == "OPEN")] | length > 0),
           agent: ([.labels[].name] | index("ready-for-agent") != null),
           mine:  ([.assignees[].login] | index($me) != null)
         })
-      | sort_by([(if .agent then (if (.blk | length) > 0 then 1 else 0 end) else 2 end), (if .mine then 0 else 1 end), -.number])
+      | map(. + {rank: (if .agent | not then 3 elif (.blk | length) > 0 then 2 elif .parent then 1 else 0 end)})
+      | sort_by([.rank, (if .mine then 0 else 1 end), -.number])
       | .[]
       | ($b[.n | tostring]) as $slot
       | [ (.n | tostring), ckey,
-          ( (if .agent and (.blk | length) > 0 then rgb("248;81;73") + "\uf4f4" + reset
+          ( (if .rank == 2 then rgb("248;81;73") + "\uf4f4" + reset
+             elif .rank == 1 then rgb("163;113;247") + "󱘎" + reset
              elif .agent then rgb("86;182;194") + "󰚩" + reset else " " end)
             + (if .mine then rgb("210;153;34") + "" + reset else " " end)
             + " \(icon) \(num(5))  "

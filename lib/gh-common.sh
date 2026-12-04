@@ -18,7 +18,7 @@ GRY=$'\e[38;2;139;148;158m' YEL=$'\e[38;2;210;153;34m' CYN=$'\e[38;2;86;182;194m
 
 ICON_ISSUE_OPEN=$'' ICON_ISSUE_CLOSED=$''
 ICON_PR_OPEN=$'' ICON_PR_DRAFT=$'' ICON_PR_MERGED=$'' ICON_PR_CLOSED=$''
-ICON_PIN=$'' ICON_AGENT=$'\U000f06a9' ICON_BLOCKED=$'\uf4f4' ICON_ME=$'' ICON_BRANCH=$'' ICON_EYE=$''
+ICON_PIN=$'' ICON_AGENT=$'\U000f06a9' ICON_BLOCKED=$'\uf4f4' ICON_PARENT=$'\U000f160e' ICON_ME=$'' ICON_BRANCH=$'' ICON_EYE=$''
 
 # jq helpers over a normalized item {n, t: issue|pr, s: open|closed|merged|draft, u: updatedAt,
 # blk: open blockedBy issue numbers, ...}
